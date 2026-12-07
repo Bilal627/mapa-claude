@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa · __TITULO__</title>
+<style>
+  :root {
+    --fondo: #0a0f1c; --panel: #111a2e; --panel2: #16213a; --borde: #233150; --texto: #e8eefc; --suave: #8b9bbd;
+    --cian: #22d3ee; --naranja: #fb923c; --rojo: #f87171; --verde: #4ade80; --amarillo: #facc15;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--fondo); color: var(--texto); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 16px 22px 0; display: flex; gap: 18px; align-items: flex-end; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
+  header h1 span { color: var(--cian); }
+  .cifras { color: var(--suave); font-size: 13px; padding-bottom: 3px; }
+  .resumen { padding: 8px 22px 0; color: #c9d5ee; max-width: 980px; }
+  nav { display: flex; gap: 4px; padding: 12px 22px 0; border-bottom: 1px solid var(--borde); }
+  nav button { background: none; border: 0; color: var(--suave); padding: 9px 14px; font: inherit; font-weight: 600; cursor: pointer; border-bottom: 2px solid transparent; }
+  nav button.activo { color: var(--texto); border-color: var(--cian); }
+  nav button .num { background: var(--panel2); border-radius: 9px; padding: 0 7px; margin-left: 6px; font-size: 12px; color: var(--texto); }
+  main { position: absolute; top: var(--alto-cab, 150px); left: 0; right: 0; bottom: 0; }
+  .vista { display: none; position: absolute; inset: 0; }
+  .vista.activa { display: block; }
+  /* mapa */
+  #lienzo { position: absolute; top: 0; left: 0; right: 360px; bottom: 0; cursor: grab; }
+  #lienzo:active { cursor: grabbing; }
+  #lateral { position: absolute; top: 0; right: 0; width: 360px; bottom: 0; background: var(--panel); border-left: 1px solid var(--borde); overflow: auto; padding: 16px 18px 40px; }
+  .nodo rect { fill: var(--panel2); stroke: var(--borde); stroke-width: 1.5; rx: 10; }
+  .nodo text { fill: var(--texto); font-size: 13px; font-weight: 600; pointer-events: none; }
+  .nodo text.sub { fill: var(--suave); font-size: 11px; font-weight: 400; }
+  .nodo { cursor: pointer; transition: opacity .15s; }
+  .nodo.ext rect { fill: #10202a; stroke: #1f4b5a; rx: 18; }
+  .nodo.sel rect { stroke: var(--cian); stroke-width: 2.5; }
+  .nodo.usa rect { stroke: var(--cian); }
+  .nodo.afecta rect { stroke: var(--naranja); stroke-width: 2; }
+  .nodo.cambio rect { stroke: var(--amarillo); stroke-width: 2.5; }
+  .nodo .aviso { fill: var(--rojo); }
+  .arista { fill: none; stroke: #2c3d63; transition: opacity .15s; }
+  .arista.usa { stroke: var(--cian); }
+  .arista.afecta { stroke: var(--naranja); }
+  .apagado { opacity: .15; }
+  .leyenda { position: absolute; left: 14px; bottom: 12px; background: rgba(17,26,46,.9); border: 1px solid var(--borde); border-radius: 10px; padding: 8px 12px; font-size: 12px; color: var(--suave); }
+  .leyenda i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin: 0 5px 0 10px; border-radius: 2px; }
+  .leyenda i:first-child { margin-left: 0; }
+  .zoom { position: absolute; right: 374px; top: 12px; display: flex; flex-direction: column; gap: 4px; }
+  .zoom button { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--borde); background: var(--panel); color: var(--texto); font-size: 16px; cursor: pointer; }
+  /* lateral */
+  #lateral h2 { margin: 0 0 4px; font-size: 18px; }
+  #lateral h3 { margin: 18px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); }
+  #lateral .ruta { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--suave); word-break: break-all; }
+  #lateral ul { list-style: none; padding: 0; margin: 0; }
+  #lateral li { padding: 4px 6px; border-radius: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+  #lateral li:hover { background: var(--panel2); }
+  #lateral li small { color: var(--suave); white-space: nowrap; }
+  .chip { display: inline-block; background: var(--panel2); border: 1px solid var(--borde); border-radius: 12px; padding: 1px 9px; margin: 2px 3px 2px 0; font-size: 12px; }
+  .chip.mal { border-color: #7f2d2d; color: #fecaca; }
+  .chip.bien { border-color: #1f5d3a; color: #bbf7d0; }
+  .impacto { background: #2a1a0e; border: 1px solid #6b3a14; border-radius: 10px; padding: 10px 12px; margin-top: 12px; color: #fed7aa; }
+  input[type=search] { width: 100%; background: var(--panel2); border: 1px solid var(--borde); color: var(--texto); border-radius: 8px; padding: 8px 10px; font: inherit; margin-bottom: 10px; }
+  /* mejoras y cambios */
+  .lista { max-width: 980px; margin: 0 auto; padding: 22px; height: 100%; overflow: auto; }
+  .tarjeta { background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+  .tarjeta h4 { margin: 0 0 6px; font-size: 15px; display: flex; gap: 8px; align-items: center; }
+  .prio { font-size: 11px; font-weight: 700; text-transform: uppercase; padding: 2px 8px; border-radius: 8px; }
+  .prio.alta { background: #4a1414; color: #fecaca; } .prio.media { background: #4a3a0e; color: #fde68a; } .prio.baja { background: #12304a; color: #bae6fd; }
+  pre.prompt { background: #070b15; border: 1px solid var(--borde); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; font: 12px/1.5 ui-monospace, Consolas, monospace; color: #cfe7ff; margin: 8px 0 0; }
+  .copiar { float: right; background: var(--cian); color: #04222a; border: 0; border-radius: 7px; padding: 4px 10px; font-weight: 700; cursor: pointer; font-size: 12px; }
+  .seccion { margin: 26px 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); }
+  .commit { display: grid; grid-template-columns: 92px 1fr; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--borde); cursor: pointer; }
+  .commit:hover .msg { color: var(--cian); }
+  .commit .fecha { color: var(--suave); font-size: 12px; font-family: ui-monospace, Consolas, monospace; }
+  .vacio { color: var(--suave); font-style: italic; }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: var(--panel2); padding: 1px 5px; border-radius: 4px; }
+  @media (max-width: 800px) { #lienzo { right: 0; bottom: 45%; } #lateral { top: 55%; width: 100%; border-left: 0; border-top: 1px solid var(--borde); } .zoom { right: 12px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Mapa de <span id="nombre"></span></h1>
+  <div class="cifras" id="cifras"></div>
+</header>
+<div class="resumen" id="resumen"></div>
+<nav>
+  <button data-v="mapa" class="activo">Mapa</button>
+  <button data-v="mejoras">Qué mejorar <span class="num" id="nMejoras"></span></button>
+  <button data-v="cambios">Cambios <span class="num" id="nCambios"></span></button>
+</nav>
+<main>
+  <section class="vista activa" id="v-mapa">
+    <svg id="lienzo"><g id="capa"><g id="g-aristas"></g><g id="g-nodos"></g></g></svg>
+    <div class="zoom"><button id="zMas" title="Acercar">+</button><button id="zMenos" title="Alejar">−</button><button id="zAjustar" title="Ver todo">⤢</button></div>
+    <div class="leyenda"><i style="background:var(--cian)"></i>lo que usa <i style="background:var(--naranja)"></i>lo que se puede romper si lo cambias</div>
+    <aside id="lateral"></aside>
+  </section>
+  <section class="vista" id="v-mejoras"><div class="lista" id="mejoras"></div></section>
+  <section class="vista" id="v-cambios"><div class="lista" id="cambios"></div></section>
+</main>
+<script>
+const D = /*__DATOS__*/null;
+const G = D.grafo, N = D.notas || {};
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const nombreMod = (id) => (N.modulos && N.modulos[id] && N.modulos[id].nombre) || id;
+const descMod = (id) => (N.modulos && N.modulos[id] && N.modulos[id].descripcion) || "";
+const archivo = new Map(G.archivos.map((f) => [f.ruta, f]));
+const moduloPorId = new Map(G.modulos.map((m) => [m.id, m]));
+
+$("#nombre").textContent = N.nombre || G.proyecto;
+$("#cifras").textContent = `${G.totales.archivos} archivos · ${G.totales.lineas.toLocaleString("es")} líneas · ${G.totales.modulos} módulos · ${new Date(G.generado).toLocaleString("es")}`;
+$("#resumen").innerHTML = N.resumen ? esc(N.resumen) : '<span class="vacio">Sin resumen: pídele a Claude que ejecute /mapa para añadir las descripciones.</span>';
+const ajustarCab = () => document.documentElement.style.setProperty("--alto-cab", $("nav").getBoundingClientRect().bottom + "px");
+ajustarCab(); addEventListener("resize", ajustarCab);
+
+// ---------- pestañas ----------
+document.querySelectorAll("nav button").forEach((b) => b.onclick = () => irA(b.dataset.v));
+function irA(v) {
+  document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("activo", x.dataset.v === v));
+  document.querySelectorAll(".vista").forEach((x) => x.classList.toggle("activa", x.id === "v-" + v));
+}
+
+// ---------- disposición por capas: a la izquierda lo que usa, a la derecha lo que es usado ----------
+const ids = G.modulos.map((m) => m.id);
+const sale = new Map(ids.map((i) => [i, []])), entra = new Map(ids.map((i) => [i, []]));
+for (const a of G.aristas) { sale.get(a.de)?.push(a.a); entra.get(a.a)?.push(a.de); }
+// quitar las flechas que cierran ciclos (A usa B y B usa A) antes de repartir en columnas
+const pesoDe = new Map(G.aristas.map((a) => [a.de + "→" + a.a, a.peso]));
+const haciaAtras = new Set(), estado = new Map();
+const visitar = (u) => {
+  estado.set(u, 1);
+  for (const v of [...sale.get(u)].sort((x, y) => (pesoDe.get(u + "→" + y) || 0) - (pesoDe.get(u + "→" + x) || 0))) {
+    if (estado.get(v) === 1) haciaAtras.add(u + "→" + v);
+    else if (!estado.get(v)) visitar(v);
+  }
+  estado.set(u, 2);
+};
+[...ids].sort((a, b) => entra.get(a).length - entra.get(b).length).forEach((i) => { if (!estado.get(i)) visitar(i); });
+const rango = new Map(ids.map((i) => [i, 0]));
+for (let it = 0; it < ids.length; it++) {
+  let cambio = false;
+  for (const a of G.aristas) {
+    if (haciaAtras.has(a.de + "→" + a.a)) continue;
+    const r = rango.get(a.de) + 1;
+    if (r > rango.get(a.a)) { rango.set(a.a, r); cambio = true; }
+  }
+  if (!cambio) break;
+}
+// servicios externos más usados, en la última columna
+const ext = Object.entries(G.externos || {}).sort((a, b) => b[1].length - a[1].length).slice(0, 14).map(([k]) => k);
+const maxR = Math.max(0, ...rango.values());
+const columnas = [];
+for (const i of ids) (columnas[rango.get(i)] ||= []).push(i);
+if (ext.length) columnas[maxR + 1] = ext.map((e) => "ext:" + e);
+const ANCHO = 210, ALTO = 58, SEPX = 110, SEPY = 22;
+const pos = new Map();
+columnas.forEach((col, c) => {
+  if (!col) return;
+  if (c > 0) { // ordenar por el centro de quienes los usan, para cruzar menos líneas
+    const y = (id) => {
+      const padres = id.startsWith("ext:") ? (G.externos[id.slice(4)] || []) : entra.get(id);
+      const ys = padres.map((p) => pos.get(p)?.y).filter((v) => v != null);
+      return ys.length ? ys.reduce((s, v) => s + v, 0) / ys.length : 1e9;
+    };
+    col.sort((a, b) => y(a) - y(b));
+  }
+  const alto = col.length * (ALTO + SEPY);
+  col.forEach((id, k) => pos.set(id, { x: c * (ANCHO + SEPX), y: k * (ALTO + SEPY) - alto / 2 }));
+});
+
+// ---------- dibujar ----------
+const NS = "http://www.w3.org/2000/svg";
+const el = (t, a = {}) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+const recorta = (t, n) => t.length > n ? t.slice(0, n - 1) + "…" : t;
+const avisosDe = (id) => {
+  const S = G.salud, m = moduloPorId.get(id); if (!m) return 0;
+  const enMod = (r) => archivo.get(r)?.modulo === id;
+  return S.secretos.filter((s) => enMod(s.ruta)).length * 3 + S.grandes.filter((g) => enMod(g.ruta)).length + S.duplicados.filter((d) => enMod(d.a) || enMod(d.b)).length;
+};
+const gA = $("#g-aristas"), gN = $("#g-nodos");
+const aristasDib = [];
+const curva = (a, b) => {
+  const p = pos.get(a), q = pos.get(b);
+  const x1 = p.x + ANCHO, y1 = p.y + ALTO / 2, x2 = q.x, y2 = q.y + ALTO / 2;
+  if (x2 > x1) { const m = (x1 + x2) / 2; return `M${x1},${y1} C${m},${y1} ${m},${y2} ${x2},${y2}`; }
+  const dy = Math.max(60, Math.abs(y2 - y1) / 2); // va hacia atrás (ciclo): arco por debajo
+  return `M${p.x + ANCHO / 2},${p.y + ALTO} C${p.x + ANCHO / 2},${p.y + ALTO + dy} ${q.x + ANCHO / 2},${q.y + ALTO + dy} ${q.x + ANCHO / 2},${q.y + ALTO}`;
+};
+for (const a of G.aristas) {
+  if (!pos.has(a.de) || !pos.has(a.a)) continue;
+  const p = el("path", { d: curva(a.de, a.a), class: "arista", "stroke-width": Math.min(6, 1 + Math.log2(a.peso)) });
+  if (pos.get(a.a).x <= pos.get(a.de).x) p.setAttribute("stroke-dasharray", "5 5");
+  p.dataset.de = a.de; p.dataset.a = a.a; gA.appendChild(p); aristasDib.push(p);
+}
+for (const [e, mods] of Object.entries(G.externos || {})) if (ext.includes(e)) for (const m of mods) {
+  const p = el("path", { d: curva(m, "ext:" + e), class: "arista", "stroke-width": 1, "stroke-dasharray": "2 4" });
+  p.dataset.de = m; p.dataset.a = "ext:" + e; gA.appendChild(p); aristasDib.push(p);
+}
+const nodosDib = new Map();
+for (const [id, p] of pos) {
+  const esExt = id.startsWith("ext:");
+  const g = el("g", { class: "nodo" + (esExt ? " ext" : ""), transform: `translate(${p.x},${p.y})` });
+  g.appendChild(el("rect", { width: ANCHO, height: ALTO }));
+  const t = el("text", { x: 14, y: esExt ? 34 : 25 }); t.textContent = recorta(esExt ? id.slice(4) : nombreMod(id), 26); g.appendChild(t);
+  if (!esExt) {
+    const m = moduloPorId.get(id);
+    const s = el("text", { x: 14, y: 43, class: "sub" }); s.textContent = `${m.archivos.length} archivos · ${m.lineas} líneas${m.tests ? "" : " · sin pruebas"}`; g.appendChild(s);
+    const av = avisosDe(id);
+    if (av) { g.appendChild(el("circle", { cx: ANCHO - 14, cy: 14, r: 5, class: "aviso" })); }
+  }
+  g.onclick = (ev) => { ev.stopPropagation(); esExt ? verServicio(id.slice(4)) : verModulo(id); };
+  gN.appendChild(g); nodosDib.set(id, g);
+}
+
+// ---------- zoom y arrastre ----------
+const svg = $("#lienzo");
+let vb = { x: 0, y: 0, w: 1000, h: 700 };
+const pon = () => svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+function ajustar() {
+  const xs = [...pos.values()].map((p) => p.x), ys = [...pos.values()].map((p) => p.y);
+  const r = svg.getBoundingClientRect();
+  const x0 = Math.min(...xs) - 40, y0 = Math.min(...ys) - 40, w = Math.max(...xs) + ANCHO + 40 - x0, h = Math.max(...ys) + ALTO + 80 - y0;
+  const esc_ = Math.max(w / r.width, h / r.height, 0.6);
+  vb = { w: r.width * esc_, h: r.height * esc_, x: x0 - (r.width * esc_ - w) / 2, y: y0 - (r.height * esc_ - h) / 2 }; pon();
+}
+const zoom = (f, cx, cy) => { const r = svg.getBoundingClientRect(); cx ??= r.width / 2; cy ??= r.height / 2; const px = vb.x + cx / r.width * vb.w, py = vb.y + cy / r.height * vb.h; vb.w *= f; vb.h *= f; vb.x = px - cx / r.width * vb.w; vb.y = py - cy / r.height * vb.h; pon(); };
+svg.addEventListener("wheel", (e) => { e.preventDefault(); const r = svg.getBoundingClientRect(); zoom(e.deltaY > 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+let arr = null;
+svg.addEventListener("mousedown", (e) => arr = { x: e.clientX, y: e.clientY, vx: vb.x, vy: vb.y, movido: false });
+addEventListener("mousemove", (e) => { if (!arr) return; const r = svg.getBoundingClientRect(); const dx = e.clientX - arr.x, dy = e.clientY - arr.y; if (Math.abs(dx) + Math.abs(dy) > 3) arr.movido = true; vb.x = arr.vx - dx / r.width * vb.w; vb.y = arr.vy - dy / r.height * vb.h; pon(); });
+addEventListener("mouseup", () => { if (arr && !arr.movido) limpiar(), verInicio(); arr = null; });
+$("#zMas").onclick = () => zoom(1 / 1.25); $("#zMenos").onclick = () => zoom(1.25); $("#zAjustar").onclick = ajustar;
+
+// ---------- resaltar ----------
+const cierreDe = (inicio, vecinos) => { const v = new Set(), pila = [...inicio]; while (pila.length) { const x = pila.pop(); for (const y of vecinos(x)) if (!v.has(y)) { v.add(y); pila.push(y); } } return v; };
+function limpiar() {
+  nodosDib.forEach((g) => g.classList.remove("sel", "usa", "afecta", "cambio", "apagado"));
+  aristasDib.forEach((p) => p.classList.remove("usa", "afecta", "apagado"));
+}
+function resaltar(sel, usa, afecta) {
+  limpiar();
+  nodosDib.forEach((g, id) => {
+    if (sel.has(id)) g.classList.add("sel"); else if (afecta.has(id)) g.classList.add("afecta"); else if (usa.has(id)) g.classList.add("usa"); else g.classList.add("apagado");
+  });
+  aristasDib.forEach((p) => {
+    const { de, a } = p.dataset;
+    if (sel.has(de) && (usa.has(a) || a.startsWith("ext:"))) p.classList.add("usa");
+    else if (afecta.has(de) && (sel.has(a) || afecta.has(a))) p.classList.add("afecta");
+    else p.classList.add("apagado");
+  });
+}
+
+// ---------- panel lateral ----------
+const L = $("#lateral");
+const filaArchivo = (r) => { const f = archivo.get(r); return `<li data-f="${esc(r)}"><span>${esc(r.split("/").slice(-2).join("/"))}</span><small>${f ? f.lineas + " lín" : ""}</small></li>`; };
+const enganchar = () => L.querySelectorAll("li[data-f]").forEach((li) => li.onclick = () => verArchivo(li.dataset.f));
+function buscador() {
+  return `<input type="search" id="buscar" placeholder="Buscar un archivo…"><ul id="resultados"></ul>`;
+}
+function activarBuscador() {
+  const i = $("#buscar"); if (!i) return;
+  i.oninput = () => {
+    const q = i.value.toLowerCase().trim();
+    $("#resultados").innerHTML = q ? G.archivos.filter((f) => f.ruta.toLowerCase().includes(q)).slice(0, 25).map((f) => filaArchivo(f.ruta)).join("") : "";
+    enganchar();
+  };
+}
+function verInicio() {
+  const top = [...G.archivos].sort((a, b) => b.usadoPor.length - a.usadoPor.length).slice(0, 8);
+  L.innerHTML = `${buscador()}<h2>Cómo leer el mapa</h2>
+    <p>Cada caja es una parte de tu proyecto. Las flechas van de lo que <b>usa</b> a lo que <b>es usado</b>: a la izquierda están las pantallas y la entrada, y a la derecha las piezas base y los servicios externos.</p>
+    <p>Pincha una caja o un archivo para ver qué hace y <b style="color:var(--naranja)">qué se puede romper si lo cambias</b>. El punto rojo indica que hay algo que mejorar.</p>
+    <h3>Los archivos de los que más depende todo</h3><ul>${top.map((f) => `<li data-f="${esc(f.ruta)}"><span>${esc(f.ruta.split("/").slice(-2).join("/"))}</span><small>lo usan ${f.usadoPor.length}</small></li>`).join("")}</ul>`;
+  enganchar(); activarBuscador();
+}
+function verModulo(id) {
+  const m = moduloPorId.get(id);
+  const usa = new Set(sale.get(id));
+  const afecta = cierreDe([id], (x) => entra.get(x) || []); afecta.delete(id);
+  resaltar(new Set([id]), usa, afecta);
+  const mejoras = (N.mejoras || []).filter((x) => (x.archivos || []).some((r) => archivo.get(r)?.modulo === id) || (x.modulos || []).includes(id));
+  L.innerHTML = `${buscador()}<h2>${esc(nombreMod(id))}</h2><div class="ruta">${esc(id)}</div>
+    ${descMod(id) ? `<p>${esc(descMod(id))}</p>` : ""}
+    <div>${m.tests ? '<span class="chip bien">con pruebas</span>' : '<span class="chip mal">sin pruebas</span>'}<span class="chip">${m.archivos.length} archivos</span><span class="chip">${m.lineas} líneas</span></div>
+    ${afecta.size ? `<div class="impacto"><b>Si cambias esta parte</b>, revisa también: ${[...afecta].map((x) => esc(nombreMod(x))).join(", ")}.</div>` : `<div class="impacto" style="background:#0e2a1a;border-color:#1f5d3a;color:#bbf7d0">Ninguna otra parte depende de esta: cambiarla es de bajo riesgo.</div>`}
+    ${usa.size ? `<h3>Usa</h3>${[...usa].map((x) => `<span class="chip">${esc(nombreMod(x))}</span>`).join("")}` : ""}
+    ${m.externos.length ? `<h3>Servicios y librerías</h3>${m.externos.map((x) => `<span class="chip">${esc(x)}</span>`).join("")}` : ""}
+    ${mejoras.length ? `<h3>Qué mejorar aquí</h3><ul>${mejoras.map((x) => `<li onclick="irA('mejoras')"><span>${esc(x.titulo)}</span><small>${esc(x.prioridad || "")}</small></li>`).join("")}</ul>` : ""}
+    <h3>Archivos</h3><ul>${[...m.archivos].sort((a, b) => archivo.get(b).usadoPor.length - archivo.get(a).usadoPor.length).map(filaArchivo).join("")}</ul>`;
+  enganchar(); activarBuscador();
+}
+function verArchivo(r) {
+  const f = archivo.get(r); if (!f) return;
+  const afectaArch = cierreDe([r], (x) => archivo.get(x)?.usadoPor || []);
+  const modsAfecta = new Set([...afectaArch].map((x) => archivo.get(x).modulo)); modsAfecta.delete(f.modulo);
+  const modsUsa = new Set(f.importa.map((x) => archivo.get(x).modulo)); modsUsa.delete(f.modulo);
+  resaltar(new Set([f.modulo]), modsUsa, modsAfecta);
+  const S = G.salud;
+  const avisos = [
+    ...S.secretos.filter((s) => s.ruta === r).map((s) => `Línea ${s.linea}: ${s.tipo}`),
+    ...S.grandes.filter((g) => g.ruta === r).map((g) => `Archivo grande (${g.lineas} líneas): cuesta de entender y de cambiar sin romper nada`),
+    ...S.duplicados.filter((d) => d.a === r || d.b === r).map((d) => `Código repetido con ${d.a === r ? d.b : d.a}`),
+    ...(S.sinUso.includes(r) ? ["Nadie lo importa: puede que sobre"] : []),
+  ];
+  L.innerHTML = `${buscador()}<h2>${esc(r.split("/").pop())}</h2><div class="ruta">${esc(r)}</div>
+    <div style="margin-top:8px"><span class="chip">${f.lineas} líneas</span><span class="chip" style="cursor:pointer" onclick="verModulo('${esc(f.modulo)}')">${esc(nombreMod(f.modulo))}</span></div>
+    ${avisos.length ? `<h3>Avisos</h3>${avisos.map((a) => `<div class="chip mal" style="display:block;border-radius:8px;margin:4px 0">${esc(a)}</div>`).join("")}` : ""}
+    <div class="impacto">${afectaArch.size ? `<b>Si cambias este archivo</b> pueden verse afectados <b>${afectaArch.size}</b> archivos${modsAfecta.size ? `, en: ${[...modsAfecta].map((x) => esc(nombreMod(x))).join(", ")}` : ""}.` : "Ningún archivo depende de este."}</div>
+    ${f.usadoPor.length ? `<h3>Lo usan directamente (${f.usadoPor.length})</h3><ul>${f.usadoPor.map(filaArchivo).join("")}</ul>` : ""}
+    ${f.importa.length ? `<h3>Usa (${f.importa.length})</h3><ul>${f.importa.map(filaArchivo).join("")}</ul>` : ""}
+    ${afectaArch.size > f.usadoPor.length ? `<h3>Todo lo que puede verse afectado</h3><ul>${[...afectaArch].map(filaArchivo).join("")}</ul>` : ""}`;
+  enganchar(); activarBuscador();
+}
+function verServicio(e) {
+  const mods = new Set(G.externos[e] || []);
+  resaltar(new Set(["ext:" + e]), new Set(), mods);
+  L.innerHTML = `${buscador()}<h2>${esc(e)}</h2><div class="ruta">librería o servicio externo</div>
+    <div class="impacto">Si cambias de versión o de proveedor, revisa: ${[...mods].map((x) => esc(nombreMod(x))).join(", ")}.</div>`;
+  activarBuscador();
+}
+
+// ---------- qué mejorar ----------
+(function () {
+  const S = G.salud, M = N.mejoras || [];
+  const auto = S.secretos.length + S.envSubido.length + S.grandes.length + S.duplicados.length + S.sinUso.length;
+  $("#nMejoras").textContent = M.length || auto;
+  const prompt = (t) => `<pre class="prompt"><button class="copiar">Copiar</button>${esc(t)}</pre>`;
+  let h = "";
+  if (M.length) {
+    h += `<div class="seccion">Por dónde empezar</div>`;
+    const orden = { alta: 0, media: 1, baja: 2 };
+    for (const x of [...M].sort((a, b) => (orden[a.prioridad] ?? 3) - (orden[b.prioridad] ?? 3)))
+      h += `<div class="tarjeta"><h4><span class="prio ${esc(x.prioridad || "media")}">${esc(x.prioridad || "media")}</span>${esc(x.titulo)}</h4>
+        <div>${esc(x.por_que || "")}</div>
+        ${(x.archivos || []).length ? `<div style="margin-top:6px">${x.archivos.map((r) => `<code>${esc(r)}</code>`).join(" ")}</div>` : ""}
+        ${x.prompt ? prompt(x.prompt) : ""}</div>`;
+  } else h += `<p class="vacio">Claude todavía no ha escrito las mejoras. Esto es lo que ha detectado el escáner:</p>`;
+  h += `<div class="seccion">Detectado automáticamente</div>`;
+  const bloque = (titulo, items, fn) => items.length ? `<div class="tarjeta"><h4>${titulo} <span class="num chip">${items.length}</span></h4>${items.map(fn).join("<br>")}</div>` : "";
+  h += bloque("Claves o secretos a la vista", S.secretos, (s) => `<code>${esc(s.ruta)}:${s.linea}</code> ${esc(s.tipo)} <span class="vacio">(${esc(s.muestra)})</span>`);
+  h += bloque("Archivo .env subido a git", S.envSubido, (s) => `<code>${esc(s)}</code>: cualquiera con acceso al repo ve tus claves`);
+  h += bloque("Archivos muy grandes", S.grandes, (g) => `<code>${esc(g.ruta)}</code> ${g.lineas} líneas`);
+  h += bloque("Código repetido", S.duplicados, (d) => `<code>${esc(d.a)}:${d.lineaA}</code> ≈ <code>${esc(d.b)}:${d.lineaB}</code>`);
+  h += bloque("Archivos que nadie usa (revísalos antes de borrar)", S.sinUso, (r) => `<code>${esc(r)}</code>`);
+  if (S.sinTests.length) h += `<div class="tarjeta"><h4>Partes sin pruebas</h4>${S.sinTests.map((x) => `<span class="chip">${esc(nombreMod(x))}</span>`).join("")}</div>`;
+  $("#mejoras").innerHTML = h;
+  document.querySelectorAll(".copiar").forEach((b) => b.onclick = () => { navigator.clipboard.writeText(b.parentElement.textContent.replace(/^Copiar/, "")); b.textContent = "¡Copiado!"; setTimeout(() => b.textContent = "Copiar", 1500); });
+})();
+
+// ---------- cambios ----------
+(function () {
+  const C = G.cambios || [];
+  $("#nCambios").textContent = C.length;
+  let h = N.cambios ? `<div class="tarjeta">${esc(N.cambios)}</div>` : "";
+  if (!C.length) h += `<p class="vacio">Este proyecto no tiene historial de git, así que no hay cambios que enseñar.</p>`;
+  h += C.map((c, i) => `<div class="commit" data-i="${i}"><div class="fecha">${esc(c.fecha)}<br>${esc(c.hash)}</div><div><div class="msg"><b>${esc(c.mensaje)}</b></div>
+    <div style="color:var(--suave);font-size:12px">${c.archivos} archivos · ${esc(c.autor)}</div>${c.modulos.map((m) => `<span class="chip">${esc(nombreMod(m))}</span>`).join("")}</div></div>`).join("");
+  $("#cambios").innerHTML = h;
+  document.querySelectorAll(".commit").forEach((d) => d.onclick = () => {
+    const c = C[+d.dataset.i]; irA("mapa");
+    limpiar(); nodosDib.forEach((g, id) => g.classList.add(c.modulos.includes(id) ? "cambio" : "apagado"));
+    L.innerHTML = `<h2>${esc(c.mensaje)}</h2><div class="ruta">${esc(c.fecha)} · ${esc(c.hash)} · ${esc(c.autor)}</div><p>Este cambio tocó ${c.archivos} archivos. En amarillo, las partes del proyecto afectadas.</p><h3>Archivos</h3><ul>${c.lista.map(filaArchivo).join("")}</ul>`;
+    enganchar();
+  });
+})();
+
+ajustar(); verInicio();
+// enlaces directos: mapa.html#m=<módulo> o #f=<archivo>
+const h = decodeURIComponent(location.hash.slice(1));
+if (h.startsWith("m=") && moduloPorId.has(h.slice(2))) verModulo(h.slice(2));
+else if (h.startsWith("f=") && archivo.has(h.slice(2))) verArchivo(h.slice(2));
+addEventListener("resize", ajustar);
+</script>
+</body>
+</html>
