@@ -1,0 +1,8 @@
+{
+  "name": "mapa",
+  "version": "1.0.0",
+  "description": "Escribe /mapa y Claude dibuja un mapa interactivo de tu proyecto: partes, conexiones, qué se rompe si cambias algo, qué mejorar y los últimos cambios.",
+  "author": { "name": "Bilal El Mourabit" },
+  "license": "MIT",
+  "keywords": ["mapa", "arquitectura", "repositorio", "vibecoding", "claude-code"]
+}
