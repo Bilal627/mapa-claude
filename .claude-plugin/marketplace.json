@@ -1,0 +1,13 @@
+{
+  "name": "mapa-claude",
+  "owner": { "name": "Bilal El Mourabit" },
+  "metadata": { "description": "El mapa de tu proyecto para Claude Code: qué partes tiene, qué se rompe si tocas algo y qué mejorar." },
+  "plugins": [
+    {
+      "name": "mapa",
+      "source": "./plugins/mapa",
+      "description": "Escribe /mapa y Claude dibuja un mapa interactivo de tu proyecto, con lo que conviene mejorar y el prompt listo para arreglarlo.",
+      "version": "1.0.0"
+    }
+  ]
+}
